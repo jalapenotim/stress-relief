@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Stress Relief</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #170035;
+               font: 15px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif;
+               -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; display: block; }
+  #start { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 20px;
+           align-items: center; justify-content: center; color: #fff; text-align: center; background: #170035; }
+  #start canvas { position: static; width: 480px; height: 352px; }
+  #choices { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; padding: 0 16px; }
+  button { font: inherit; font-weight: 600; color: #fff; background: #4a1fa0; border: 1px solid #9a7be0;
+           padding: 9px 18px; cursor: pointer; }
+  button:hover { background: #5f2fc4; }
+  button:focus-visible { outline: 3px solid #ffd34d; outline-offset: 2px; }
+  #note { max-width: 480px; margin: 0; padding: 8px 16px; color: #e6dcfa; background: #170035; }
+  #note:empty { visibility: hidden; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="desk"></canvas>
+<canvas id="fx"></canvas>
+<div id="start">
+  <canvas id="intro" width="480" height="352" role="img"
+          aria-label="Desktop Games by Miroslav Nemecek. Freeware. 1 to 9 choose a tool, left button uses it, right button opens the menu, Escape opens the menu and quits."></canvas>
+  <div id="choices">
+    <button id="capture">Smash my screen</button>
+    <button id="sample">Smash a sample desktop</button>
+  </div>
+  <p id="note"></p>
+</div>
+<script>/*ASSETS*/</script>
+<script>
+/*GAME*/
+</script>
+</body>
+</html>

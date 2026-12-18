@@ -1,0 +1,26 @@
+# Builds the Mac app on a GitHub Mac, starts it, and keeps the app and a screenshot as downloads.
+name: Mac app
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash mac/build.sh
+      - name: Check that it starts and stays open
+        run: |
+          "build/Stress Relief.app/Contents/MacOS/StressRelief" --sample &
+          pid=$!
+          sleep 10
+          screencapture -x build/screenshot.png || true
+          kill -0 $pid
+          kill $pid
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: StressRelief-mac
+          path: |
+            build/StressRelief-mac.zip
+            build/screenshot.png
