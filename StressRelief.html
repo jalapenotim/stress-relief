@@ -49,7 +49,9 @@
 (() => {
   const CELL = 32, STEP = 55, MAX_BULLETS = 200, DARKEN = 44;
   const { name: appName, christmas: CHRISTMAS, art, sheet: sheetURL, sounds: soundData } = window.ASSETS;
-  const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app;
+  // The Mac or the Windows app around this page, if there is one. Both take postMessage("ready" or "quit").
+  const windowsApp = window.chrome && window.chrome.webview;
+  const native = windowsApp || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app);
   const $ = id => document.getElementById(id);
   const desk = $("desk"), fx = $("fx");
   const deskCtx = desk.getContext("2d", { alpha: false, willReadFrequently: true });
@@ -769,7 +771,7 @@
     if (native) {
       try { source = await loadImage("desktop.png"); offerStart(""); }
       catch (e) {
-        offerStart("Playing on a sample desktop. To smash your own, turn on " + appName + " in System Settings > Privacy & Security > Screen Recording, then open the app again.");
+        offerStart(windowsApp ? "Playing on a sample desktop." : "Playing on a sample desktop. To smash your own, turn on " + appName + " in System Settings > Privacy & Security > Screen Recording, then open the app again.");
       }
       native.postMessage("ready");
     }

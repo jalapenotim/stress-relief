@@ -179,6 +179,30 @@ def exe_icon(exe):
     return rows
 
 
+def write_windows_icon(rows, name):
+    """The original icon, plus enlarged copies so that Windows doesn't blur it at larger sizes."""
+    images = []
+    for scale in (1, 2, 4, 8):
+        size = 32 * scale
+        big = [b"".join(row[4 * x:4 * x + 4] * scale for x in range(32)) for row in rows for _ in range(scale)]
+        if size == 256:
+            images.append((0, png(size, size, b"".join(big))))
+            continue
+        mask_row = (size + 31) // 32 * 4
+        dib = struct.pack("<IiiHHIIiiII", 40, size, 2 * size, 1, 32, 0, 0, 0, 0, 0, 0)
+        mask = b""
+        for row in reversed(big):
+            dib += b"".join(bytes((row[i + 2], row[i + 1], row[i], row[i + 3])) for i in range(0, len(row), 4))
+            bits = sum(1 << (size - 1 - x) for x in range(size) if not row[4 * x + 3])
+            mask += bits.to_bytes(size // 8, "big").ljust(mask_row, b"\0")
+        images.append((size, dib + mask))
+    head, at = struct.pack("<HHH", 0, 1, len(images)), 6 + 16 * len(images)
+    for size, data in images:
+        head += struct.pack("<BBBBHHII", size, size, 0, 0, 1, 32, len(data), at)
+        at += len(data)
+    (ROOT / "windows" / name).write_bytes(head + b"".join(data for _, data in images))
+
+
 def write_icon(rows, name):
     """Mac icon: the original pixels enlarged, on a rounded square."""
     entries = b""
@@ -269,5 +293,6 @@ if __name__ == "__main__":
         print("%d backgrounds, %d sprites, %d frames" % extract_art(sec, edition))
         print("%d sounds" % extract_sounds(sec))
         write_icon(exe_icon(exe), edition["icon"])
+        write_windows_icon(exe_icon(exe), edition["icon"].replace(".icns", ".ico"))
     for edition in EDITIONS:
         bundle(edition)

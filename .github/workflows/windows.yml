@@ -1,0 +1,35 @@
+# Builds the two Windows programs, starts them, and keeps them and screenshots as downloads.
+name: Windows app
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: powershell
+        run: .\windows\build.ps1
+      - name: Check that they start and stay open
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          foreach ($name in 'StressRelief', 'StressReliefChristmas') {
+            $game = Start-Process "build\$name-windows.exe" --sample -PassThru
+            Start-Sleep 12
+            $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $picture = New-Object Drawing.Bitmap $area.Width, $area.Height
+            [Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+            $picture.Save("$pwd\build\$name.png")
+            if ($game.HasExited) { throw "$name closed by itself" }
+            Stop-Process $game
+            Start-Sleep 2
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: StressRelief-windows
+          path: |
+            build/*.exe
+            build/*.png
