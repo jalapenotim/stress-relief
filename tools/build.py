@@ -141,30 +141,59 @@ def extract_art(sec, edition):
     (edition["art"] / "sheet.png").write_bytes(png(W, H, bytes(sheet)))
     meta = dict(rects=rects, backgrounds=backgrounds, sprites=sprites, paint=paint)
     (edition["art"] / "art.json").write_text(json.dumps(meta, separators=(",", ":")))
-    write_icon(frames[sprites[5]["first"]], edition["icon"])
     return len(backgrounds), len(sprites), len(frames)
 
 
-def write_icon(frame, name):
-    """The app icon from the hammer or the candy cane (dropping the detached shadow)."""
-    w, h, rows = frame
+# ---------------------------------------------------------------- icon
+def exe_icon(exe):
+    """The EXE's own 32x32, 256-colour icon as rows of RGBA, top-down."""
+    pe = struct.unpack_from("<I", exe, 0x3C)[0]
+    nsec, optsize = struct.unpack_from("<H", exe, pe + 6)[0], struct.unpack_from("<H", exe, pe + 20)[0]
+    table = [struct.unpack_from("<IIII", exe, pe + 24 + optsize + 40 * i + 8) for i in range(nsec)]
+
+    def offset(rva):
+        return next(raw + rva - va for vsize, va, size, raw in table if va <= rva < va + max(vsize, size))
+
+    root = offset(struct.unpack_from("<I", exe, pe + 24 + 96 + 16)[0])
+
+    def entries(o):
+        named, numbered = struct.unpack_from("<HH", exe, o + 12)
+        return [struct.unpack_from("<II", exe, o + 16 + 8 * i) for i in range(named + numbered)]
+
+    node = next(at for kind, at in entries(root) if kind == 3)     # RT_ICON, then its first icon and language
+    while node >> 31:
+        node = entries(root + (node & 0x7FFFFFFF))[0][1]
+    o = offset(struct.unpack_from("<I", exe, root + node)[0])
+    head, w, h2, _, bpp = struct.unpack_from("<IiiHH", exe, o)
+    assert (w, h2, bpp) == (32, 64, 8), "unexpected icon format"
+    used = struct.unpack_from("<I", exe, o + 32)[0] or 256
+    pal, px = o + head, o + head + 4 * used
+    mask, rows = px + 32 * 32, []
+    for y in range(31, -1, -1):
+        row = b""
+        for x in range(32):
+            c = pal + 4 * exe[px + y * 32 + x]
+            clear = exe[mask + y * 4 + x // 8] >> (7 - x % 8) & 1
+            row += b"\0\0\0\0" if clear else bytes((exe[c + 2], exe[c + 1], exe[c], 255))
+        rows.append(row)
+    return rows
+
+
+def write_icon(rows, name):
+    """Mac icon: the original pixels enlarged, on a rounded square."""
     entries = b""
-    for tag, size, scale in ((b"ic07", 128, 1), (b"ic08", 256, 2), (b"ic09", 512, 4)):
+    for tag, size in ((b"ic07", 128), (b"ic08", 256), (b"ic09", 512)):
         buf = bytearray()
-        r = size * 0.22
-        pad = size * 0.06
-        ox, oy = (128 - w) // 2 + 2, 8
+        r, pad, scale = size * 0.22, size * 0.06, size * 6 // 256
+        edge = (size - 32 * scale) // 2
         for py in range(size):
             for px in range(size):
                 dx = max(pad + r - px - .5, px + .5 - (size - pad - r), 0)
                 dy = max(pad + r - py - .5, py + .5 - (size - pad - r), 0)
-                inside = dx * dx + dy * dy <= r * r
-                c = (40, 0, 90 + 60 * (size - py) // size, 255) if inside else (0, 0, 0, 0)
-                sx, sy = px // scale - ox, py // scale - oy
-                if inside and 0 <= sx < w and 0 <= sy < h:
-                    p = rows[sy][sx * 4:sx * 4 + 4]
-                    if p[3] == 255:
-                        c = p
+                c = (40, 0, 90 + 60 * (size - py) // size, 255) if dx * dx + dy * dy <= r * r else (0, 0, 0, 0)
+                sx, sy = (px - edge) // scale, (py - edge) // scale
+                if 0 <= sx < 32 and 0 <= sy < 32 and rows[sy][sx * 4 + 3]:
+                    c = rows[sy][sx * 4:sx * 4 + 4]
                 buf += bytes(c)
         data = png(size, size, bytes(buf))
         entries += tag + struct.pack(">I", len(data) + 8) + data
@@ -233,10 +262,12 @@ def bundle(edition):
 if __name__ == "__main__":
     ASSETS.mkdir(exist_ok=True)
     if len(sys.argv) > 1:
-        sec = sections(petprg(pathlib.Path(sys.argv[1]).read_bytes()))
+        exe = pathlib.Path(sys.argv[1]).read_bytes()
+        sec = sections(petprg(exe))
         edition = EDITIONS[b"Christmassy" in sec["TEXT"][0]]
         print(edition["original"])
         print("%d backgrounds, %d sprites, %d frames" % extract_art(sec, edition))
         print("%d sounds" % extract_sounds(sec))
+        write_icon(exe_icon(exe), edition["icon"])
     for edition in EDITIONS:
         bundle(edition)
