@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Extract the original art/sounds from StressRelief.EXE and bundle the game.
+"""Extract the original art/sounds from the two EXEs and bundle the two games.
 
     python tools/build.py path/to/StressRelief.EXE   # re-extract assets, then bundle
+    python tools/build.py path/to/desktopx.exe       # the same for the Christmas version
     python tools/build.py                            # bundle only (uses assets/)
 
-The EXE was written in Gemtree "Peter"; its program lives in a PE section named
+The EXEs were written in Gemtree "Peter"; its program lives in a PE section named
 .petprg. Layout: 16-byte header, then 16 records of [size, count, name[8], 4 x u32],
 then the sections themselves back to back. No third-party packages needed.
 """
@@ -12,6 +13,12 @@ import base64, json, pathlib, struct, sys, wave, zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
+EDITIONS = [               # the sounds are the same in both and are shared
+    dict(name="Stress Relief", original="Desktop Games", christmas=False,
+         art=ASSETS, icon="AppIcon.icns", html="StressRelief.html", paint=6),
+    dict(name="Stress Relief Christmas", original="Desktop Games Christmassy", christmas=True,
+         art=ASSETS / "christmas", icon="AppIcon-christmas.icns", html="StressReliefChristmas.html", paint=8),
+]
 SHADOW_ALPHA = 46          # palette index 1 ("darken") is stored as black at this alpha
 
 
@@ -24,7 +31,7 @@ def petprg(exe):
         if exe[o:o + 8].rstrip(b"\0") == b".petprg":
             size, offset = struct.unpack_from("<II", exe, o + 16)
             return exe[offset:offset + size]
-    sys.exit("No .petprg section: this is not the original StressRelief.EXE")
+    sys.exit("No .petprg section: this is not one of the original EXEs")
 
 
 def sections(d):
@@ -76,7 +83,7 @@ def png(w, h, rgba):
             + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
-def extract_art(sec):
+def extract_art(sec, edition):
     pal, n = sec["PALETTE"]
     colors = [bytes((pal[4 * i + 2], pal[4 * i + 1], pal[4 * i], 255)) for i in range(n)]
     colors[0], colors[1] = b"\0\0\0\0", bytes((0, 0, 0, SHADOW_ALPHA))
@@ -112,8 +119,9 @@ def extract_art(sec):
     for _ in range(count):
         size = struct.unpack_from("<I", data, o)[0]
         pictures.append(unpack(data[o + 4:o + 4 + size], 1024, 32)); o += 4 + size
-    # Colour constants are 32x32 swatches; 6..13 are the paint colours in sprite order.
-    paint = [list(colors[p[16 * 32 + 16]][:3]) for p in pictures[6:14]]
+    # Colour constants are 32x32 swatches; eight of them are the paint colours in sprite order.
+    first = edition["paint"]
+    paint = [list(colors[p[16 * 32 + 16]][:3]) for p in pictures[first:first + 8]]
 
     # Shelf-pack everything into one sheet.
     W, x, y, shelf, rects = 2048, 0, 0, 0, [None] * len(frames)
@@ -129,15 +137,16 @@ def extract_art(sec):
         for r, row in enumerate(rows):
             at = ((fy + r) * W + fx) * 4
             sheet[at:at + w * 4] = row
-    (ASSETS / "sheet.png").write_bytes(png(W, H, bytes(sheet)))
+    edition["art"].mkdir(parents=True, exist_ok=True)
+    (edition["art"] / "sheet.png").write_bytes(png(W, H, bytes(sheet)))
     meta = dict(rects=rects, backgrounds=backgrounds, sprites=sprites, paint=paint)
-    (ASSETS / "art.json").write_text(json.dumps(meta, separators=(",", ":")))
-    write_icon(frames[sprites[5]["first"]])
+    (edition["art"] / "art.json").write_text(json.dumps(meta, separators=(",", ":")))
+    write_icon(frames[sprites[5]["first"]], edition["icon"])
     return len(backgrounds), len(sprites), len(frames)
 
 
-def write_icon(frame):
-    """AppIcon.icns from the hammer (dropping the detached shadow)."""
+def write_icon(frame, name):
+    """The app icon from the hammer or the candy cane (dropping the detached shadow)."""
     w, h, rows = frame
     entries = b""
     for tag, size, scale in ((b"ic07", 128, 1), (b"ic08", 256, 2), (b"ic09", 512, 4)):
@@ -159,7 +168,7 @@ def write_icon(frame):
                 buf += bytes(c)
         data = png(size, size, bytes(buf))
         entries += tag + struct.pack(">I", len(data) + 8) + data
-    (ROOT / "mac" / "AppIcon.icns").write_bytes(b"icns" + struct.pack(">I", len(entries) + 8) + entries)
+    (ROOT / "mac" / name).write_bytes(b"icns" + struct.pack(">I", len(entries) + 8) + entries)
 
 
 # ---------------------------------------------------------------- sounds
@@ -206,15 +215,17 @@ def extract_sounds(sec):
 
 
 # ---------------------------------------------------------------- bundle
-def bundle():
+def bundle(edition):
     b64 = lambda p: base64.b64encode(p.read_bytes()).decode()
     sounds = {int(p.stem[5:]): b64(p) for p in sorted(ASSETS.glob("sound*.wav"))}
-    data = "window.ASSETS={art:%s,sheet:%s,sounds:%s};" % (
-        (ASSETS / "art.json").read_text(), json.dumps("data:image/png;base64," + b64(ASSETS / "sheet.png")),
+    data = "window.ASSETS={name:%s,christmas:%s,art:%s,sheet:%s,sounds:%s};" % (
+        json.dumps(edition["name"]), json.dumps(edition["christmas"]), (edition["art"] / "art.json").read_text(),
+        json.dumps("data:image/png;base64," + b64(edition["art"] / "sheet.png")),
         json.dumps(sounds, separators=(",", ":")))
     html = (ROOT / "src" / "index.html").read_text(encoding="utf-8")
+    html = html.replace("/*NAME*/", edition["name"]).replace("/*ORIGINAL*/", edition["original"])
     html = html.replace("/*ASSETS*/", data).replace("/*GAME*/", (ROOT / "src" / "game.js").read_text(encoding="utf-8"))
-    out = ROOT / "StressRelief.html"
+    out = ROOT / edition["html"]
     out.write_text(html, encoding="utf-8", newline="\n")
     print("wrote %s (%.1f MB)" % (out, out.stat().st_size / 1e6))
 
@@ -223,6 +234,9 @@ if __name__ == "__main__":
     ASSETS.mkdir(exist_ok=True)
     if len(sys.argv) > 1:
         sec = sections(petprg(pathlib.Path(sys.argv[1]).read_bytes()))
-        print("%d backgrounds, %d sprites, %d frames" % extract_art(sec))
+        edition = EDITIONS[b"Christmassy" in sec["TEXT"][0]]
+        print(edition["original"])
+        print("%d backgrounds, %d sprites, %d frames" % extract_art(sec, edition))
         print("%d sounds" % extract_sounds(sec))
-    bundle()
+    for edition in EDITIONS:
+        bundle(edition)

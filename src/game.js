@@ -1,5 +1,7 @@
 "use strict";
-// Port of "Desktop Games" ((c) Ing. Miroslav Nemecek, www.gemtree.com, freeware, 2000).
+// Port of "Desktop Games" ((c) Ing. Miroslav Nemecek, www.gemtree.com, freeware, 2000) and of its
+// Christmas version, "Desktop Games Christmassy". The two differ in their pictures (assets/ and
+// assets/christmas/) and in the few rules marked CHRISTMAS below; the sounds are the same.
 //
 // The logic, numbers and random ranges follow the original program. Its conventions are kept:
 //   * positions are in cells of 32 px, x to the right and y UP from the bottom of the screen;
@@ -8,7 +10,7 @@
 // Only the drawing differs: tools and flying things are redrawn every display frame, between steps.
 (() => {
   const CELL = 32, STEP = 55, MAX_BULLETS = 200, DARKEN = 44;
-  const { art, sheet: sheetURL, sounds: soundData } = window.ASSETS;
+  const { name: appName, christmas: CHRISTMAS, art, sheet: sheetURL, sounds: soundData } = window.ASSETS;
   const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app;
   const $ = id => document.getElementById(id);
   const desk = $("desk"), fx = $("fx");
@@ -24,7 +26,7 @@
     gun: 19, gunFiring: 20, gunHit: 21, shell: 22, thrower: 23, flame: 24, fire: 25, painter: 26,
     paint: 27, phaser: 35, phaserFiring: 36, stamp: 37, stampDown: 38, hand: 39, handDown: 40,
     termite: 41, washer: 42, washing: 43 };
-  const BG = { intro: 1, menu: 5, crack: 6, bullet: 14, burn: 18, blot: 22, phaser: 27, deadTermite: 49 };
+  const BG = { intro: 1, menu: 5, crack: 6, bullet: 14, burn: 18, blot: 22, phaser: 27, yearStamp: 48, deadTermite: 49 };
   const STAMPS = [37, 38, 40, 42, 43, 44, 45, 46, 47, 48];     // English versions of 39 and 41
   const SND = { smash: 0, sawIdle: 8, sawCut: 9, gun: 10, gunEcho: 11, shell: 12, fire: 21,
     flameStart: 22, flame: 23, flameEnd: 24, paintShot: 25, paintHit: 26, phaser: 27, stamp: 28,
@@ -278,7 +280,11 @@
           break;
         case TERMITE:
           termites = true;
-          blackLine(b.x + .5, b.y + .5, b.x + .5, b.y + .5, 5);
+          if (!CHRISTMAS) blackLine(b.x + .5, b.y + .5, b.x + .5, b.y + .5, 5);
+          else if (moving(b)) {                                // goblins only leave footprints
+            const x = b.x + .4 + rnd(.1), y = b.y + .25 + rnd(.2);
+            blackLine(x, y, x, y, 2);
+          }
           if (rnd() < .05) moveTo(b, clamp(b.x - .5 + rnd(), 0, mapW() - 1), clamp(b.y - .5 + rnd(), 0, mapH() - 1));
           break;
       }
@@ -388,11 +394,11 @@
         moveTo(b, b.x - 4 - rnd(), b.y + 2.4 + rnd());
       }
     },
-    { // 6: phaser
+    { // 6: phaser (CHRISTMAS: snow gun, fires a little longer)
       sprite: SP.phaser, at: [-2, -8],
       step() {
         if (take("left") && counter <= 0) {
-          counter = 6;
+          counter = CHRISTMAS ? 8 : 6;
           stopAll();
           play(SND.phaser, { pan: pan() });
         }
@@ -696,11 +702,26 @@
     return mask;
   }
 
+  // CHRISTMAS: one stamp is empty in the original's art, and is written when the game starts:
+  // "P.F." (pour feliciter, a Czech New Year's greeting) and the coming year.
+  function drawYearStamp(g) {
+    const [x, y, w, h] = art.rects[art.backgrounds[BG.yearStamp]], now = new Date();
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const t = c.getContext("2d", { willReadFrequently: true });
+    t.font = "bold 35px Arial, Helvetica, sans-serif"; t.textAlign = "center"; t.fillStyle = "#f00";
+    t.fillText("P.F.", w / 2, h - 55);
+    t.fillText(now.getFullYear() + (now.getMonth() + 1 > 3 ? 1 : 0), w / 2, h - 15);
+    const px = t.getImageData(0, 0, w, h);
+    for (let i = 3; i < px.data.length; i += 4) px.data[i] = px.data[i] > 127 ? 255 : 0;   // hard edges, as in the other art
+    g.putImageData(px, x, y);
+  }
+
   async function init() {
     const img = await loadImage(sheetURL);
     sheet = document.createElement("canvas"); sheet.width = img.width; sheet.height = img.height;
     const g = sheet.getContext("2d", { willReadFrequently: true });
     g.drawImage(img, 0, 0);
+    if (CHRISTMAS) drawYearStamp(g);
     sheetPx = g.getImageData(0, 0, img.width, img.height).data;
     blotMasks = {};
     for (let i = 0; i < 5; i++) blotMasks[BG.blot + i] = blotMask(BG.blot + i);
@@ -710,7 +731,7 @@
     if (native) {
       try { source = await loadImage("desktop.png"); offerStart(""); }
       catch (e) {
-        offerStart("Playing on a sample desktop. To smash your own, turn on Stress Relief in System Settings > Privacy & Security > Screen Recording, then open the app again.");
+        offerStart("Playing on a sample desktop. To smash your own, turn on " + appName + " in System Settings > Privacy & Security > Screen Recording, then open the app again.");
       }
       native.postMessage("ready");
     }

@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>Stress Relief</string>
+	<string>@NAME@</string>
 	<key>CFBundleDisplayName</key>
-	<string>Stress Relief</string>
+	<string>@NAME@</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.stress-relief</string>
+	<string>@ID@</string>
 	<key>CFBundleExecutable</key>
 	<string>StressRelief</string>
 	<key>CFBundleIconFile</key>

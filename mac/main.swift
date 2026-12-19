@@ -1,9 +1,12 @@
 // Stress Relief for macOS: takes a picture of the desktop, then covers the main screen with
-// a borderless window running the game (StressRelief.html) on top of that picture.
+// a borderless window running the game (game.html) on top of that picture.
+// The same program is used for Stress Relief and Stress Relief Christmas; see build.sh.
 //
 // Start with --sample to skip the screen picture and play on the built-in sample desktop.
 import Cocoa
 import WebKit
+
+let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Stress Relief"
 
 /// A borderless window normally refuses the keyboard and stays below the menu bar.
 final class GameWindow: NSWindow {
@@ -55,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard let screen = NSScreen.screens.first,          // the screen with the menu bar
-              let pageURL = Bundle.main.url(forResource: "StressRelief", withExtension: "html"),
+              let pageURL = Bundle.main.url(forResource: "game", withExtension: "html"),
               let page = try? Data(contentsOf: pageURL) else {
             NSApp.terminate(nil)
             return
@@ -77,8 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         CGRequestScreenCaptureAccess()                      // adds the app to the list in System Settings
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Stress Relief needs a picture of your desktop to smash"
-        alert.informativeText = "Turn on Stress Relief in System Settings > Privacy & Security > Screen Recording, "
+        alert.messageText = "\(appName) needs a picture of your desktop to smash"
+        alert.informativeText = "Turn on \(appName) in System Settings > Privacy & Security > Screen Recording, "
             + "then open it again. The picture stays on this Mac and is thrown away when you quit. "
             + "Your real files and windows are never touched."
         alert.addButton(withTitle: "Open System Settings")
@@ -157,7 +160,7 @@ app.delegate = delegate
 app.setActivationPolicy(.regular)
 
 let appMenu = NSMenu()
-appMenu.addItem(withTitle: "Quit Stress Relief", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+appMenu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 let appMenuItem = NSMenuItem()
 appMenuItem.submenu = appMenu
 let mainMenu = NSMenu()
