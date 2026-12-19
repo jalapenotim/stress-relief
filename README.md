@@ -1,6 +1,6 @@
-# Stress Relief for Mac
+# Stress Relief for Mac and Windows
 
-A Mac port of the Windows toy `StressRelief.EXE` ("Desktop Games", 2000). Smash a picture of your
+A port to the Mac and to today's Windows of the Windows toy `StressRelief.EXE` ("Desktop Games", 2000). Smash a picture of your
 desktop with nine tools. Your real files and windows are never touched.
 
 There are two games: **Stress Relief**, and **Stress Relief Christmas**, a port of the Christmas version
@@ -30,6 +30,15 @@ On first start, turn on the app (each one separately) under System Settings > Pr
 and open it again. The app isn't signed with an Apple developer account, so a downloaded copy is
 blocked at first: try to open it, then choose *Open Anyway* in System Settings > Privacy & Security.
 
+**As a Windows program.** `StressRelief-windows.exe` and `StressReliefChristmas-windows.exe` need no
+installing. They use Microsoft Edge WebView2, which is part of Windows 11. They aren't signed, so
+Windows may warn about a downloaded copy: choose *More info*, then *Run anyway*. To build them:
+
+    powershell -ExecutionPolicy Bypass -File windows\build.ps1
+
+They keep a small browser folder in `%LOCALAPPDATA%\Stress Relief` (and `Stress Relief Christmas`),
+which is safe to delete.
+
 ## Controls
 
 | | |
@@ -47,3 +56,4 @@ blocked at first: try to open it, then choose *Open Anyway* in System Settings >
 - `assets/`: art and sounds extracted from the EXEs. Both games use the same sounds.
 - `tools/build.py`: rebuilds the HTML. Give it the path of either EXE to extract its assets again.
 - `mac/`: the native Mac app around the games.
+- `windows/`: the Windows program around the games.
