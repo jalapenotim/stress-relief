@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'build'
 $work = Join-Path $out 'windows-temp'
-$version = '1.2'
+$version = '1.3'
 New-Item -ItemType Directory -Force $work | Out-Null
 
 if (-not $WebView2) {
