@@ -16,6 +16,11 @@ game rules here are taken from that program.
 *Smash my screen* asks to share your screen, takes one picture and stops sharing. If the browser
 can't do that, drop or paste a screenshot onto the page (Cmd-Shift-3 makes one).
 
+**On a phone or tablet.** The same two HTML files work with touch, upright or on their side. A phone's browser can't
+capture the screen, so take a screenshot first and choose it with *Smash a screenshot or photo*, or use the sample desktop.
+Android can open a copied file in Chrome. An iPhone or iPad only previews a copied file without running it, so put the
+files on a website (GitHub Pages will do) and open them in Safari from there.
+
 **As a Mac app.** The app takes the picture itself and covers the whole screen. It has to be built
 on a Mac once:
 
@@ -48,6 +53,7 @@ which is safe to delete.
 | click or hold | use the tool |
 | right-click, two-finger click or Ctrl-click | menu |
 | Esc | menu; again to quit |
+| on a touch screen | tap or hold to use the tool; *Menu* button for the tools, then *Quit* to leave |
 
 ## Files
 

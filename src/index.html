@@ -2,37 +2,54 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>/*NAME*/</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #170035;
                font: 15px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif;
-               -webkit-user-select: none; user-select: none; }
-  canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; display: block; }
-  #start { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 20px;
+               -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+               -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+  canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
+  #start { position: fixed; inset: 0; box-sizing: border-box; display: flex;
+           padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+           flex-direction: column; gap: 20px;
            align-items: center; justify-content: center; color: #fff; text-align: center; background: #170035; }
-  #start canvas { position: static; width: 480px; height: 352px; }
+  #start canvas { position: static; width: min(480px, 100%); height: auto; }
   #choices { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; padding: 0 16px; }
   button { font: inherit; font-weight: 600; color: #fff; background: #4a1fa0; border: 1px solid #9a7be0;
-           padding: 9px 18px; cursor: pointer; }
+           padding: 9px 18px; cursor: pointer; touch-action: manipulation; }
+  #menu, #quit { position: fixed; top: calc(8px + env(safe-area-inset-top)); min-height: 44px; opacity: .8; }
+  #menu { right: calc(8px + env(safe-area-inset-right)); }
+  #quit { left: calc(8px + env(safe-area-inset-left)); }
   button:hover { background: #5f2fc4; }
   button:focus-visible { outline: 3px solid #ffd34d; outline-offset: 2px; }
   #note { max-width: 480px; margin: 0; padding: 8px 16px; color: #e6dcfa; background: #170035; }
   #note:empty { visibility: hidden; }
+  /* a phone on its side: the picture on the left, the buttons on the right */
+  @media (max-height: 500px) and (orientation: landscape) {
+    #start { display: grid; grid-template-columns: auto minmax(0, 300px); gap: 8px 16px; }
+    #start canvas { grid-row: 1 / 3; width: min(480px, 55vw, (100vh - 32px) * 480 / 352); }
+    #choices { align-self: end; }
+    #note { align-self: start; }
+  }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <canvas id="desk"></canvas>
 <canvas id="fx"></canvas>
+<button id="menu" hidden>Menu</button>
+<button id="quit" hidden>Quit</button>
 <div id="start">
   <canvas id="intro" width="480" height="352" role="img"
           aria-label="/*ORIGINAL*/ by Miroslav Nemecek. Freeware. 1 to 9 choose a tool, left button uses it, right button opens the menu, Escape opens the menu and quits."></canvas>
   <div id="choices">
     <button id="capture">Smash my screen</button>
+    <button id="picture" hidden>Smash a screenshot or photo</button>
     <button id="sample">Smash a sample desktop</button>
   </div>
   <p id="note"></p>
+  <input id="file" type="file" accept="image/*" hidden>
 </div>
 <script>/*ASSETS*/</script>
 <script>

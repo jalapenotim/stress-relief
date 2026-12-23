@@ -14,6 +14,9 @@
   // The Mac or the Windows app around this page, if there is one. Both take postMessage("ready" or "quit").
   const windowsApp = window.chrome && window.chrome.webview;
   const native = windowsApp || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app);
+  // A phone or tablet: fingers only, no mouse. iPads leave full screen on a downward swipe, so they stay out of it.
+  const handheld = !native && matchMedia("(hover: none) and (pointer: coarse)").matches;
+  const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const $ = id => document.getElementById(id);
   const desk = $("desk"), fx = $("fx");
   const deskCtx = desk.getContext("2d", { alpha: false, willReadFrequently: true });
@@ -36,32 +39,67 @@
   const HIT = 1, SHELL = 2, DEBRIS = 3, FLAME = 4, FIRE = 5, PAINT = 6, TERMITE = 7;
 
   // ------------------------------------------------------------------ desktop (a plain pixel buffer)
-  let W = 0, H = 0, scale = 1;            // size in CSS px, and device px per CSS px
+  // The game's own px are CSS px, except on small screens: there everything shrinks by `zoom`, so
+  // that the shorter side is always at least MIN_SIDE and the tools and the menu fit.
+  const MIN_SIDE = 480;
+  let W = 0, H = 0, zoom = 1, scale = 1;  // size in game px, CSS px per game px, canvas px per game px
+  let viewW = 0, viewH = 0, ratio = 0;    // the window this was worked out for
   let pixels, original, pw = 0, ph = 0;   // damaged and untouched desktop, size in device px
-  let source = null, sourceIsSample = false;
+  let source = null, sourceIsSample = false, sourceCrop = false;   // crop: fill the screen without distorting
   let dirty = null;
   let sheet, sheetPx, blotMasks;
 
   const mapW = () => W / CELL, mapH = () => H / CELL;
 
   function layout() {
-    W = window.innerWidth; H = window.innerHeight; scale = window.devicePixelRatio || 1;
+    viewW = window.innerWidth; viewH = window.innerHeight; ratio = window.devicePixelRatio;
+    zoom = Math.min(1, Math.min(viewW, viewH) / MIN_SIDE);
+    W = viewW / zoom; H = viewH / zoom;
+    scale = (handheld ? Math.min(2, ratio || 1) : ratio || 1) * zoom;   // 3x would only slow a phone down
     pw = Math.round(W * scale); ph = Math.round(H * scale);
-    for (const c of [desk, fx]) { c.width = pw; c.height = ph; }
+    for (const c of [desk, fx]) {
+      c.width = pw; c.height = ph;
+      c.style.width = viewW + "px"; c.style.height = viewH + "px";      // on phones 100vh can be taller than the window
+    }
+  }
+
+  function drawSource() {
+    deskCtx.imageSmoothingQuality = "high";
+    if (!sourceCrop) { deskCtx.drawImage(source, 0, 0, pw, ph); return; }
+    const k = Math.max(pw / source.width, ph / source.height), w = pw / k, h = ph / k;
+    deskCtx.drawImage(source, (source.width - w) / 2, (source.height - h) / 2, w, h, 0, 0, pw, ph);
   }
 
   function loadDesktop() {
-    if (sourceIsSample || !source) { source = sampleDesktop(); sourceIsSample = true; }
-    deskCtx.imageSmoothingQuality = "high";
-    deskCtx.drawImage(source, 0, 0, pw, ph);
+    if (sourceIsSample || !source) { source = sampleDesktop(); sourceIsSample = true; sourceCrop = false; }
+    drawSource();
     pixels = deskCtx.getImageData(0, 0, pw, ph);
     original = new Uint8ClampedArray(pixels.data);
     dirty = null;
   }
 
-  // The window changed size (browser leaving full screen): keep the damage done so far.
+  // The window changed size (browser leaving full screen, phone turned): keep the damage done so far.
   function relayout() {
-    if (state === "start" || (window.innerWidth === W && window.innerHeight === H && window.devicePixelRatio === scale)) return;
+    if (window.innerWidth === viewW && window.innerHeight === viewH && window.devicePixelRatio === ratio) return;
+    if (state === "start") { if (ready && source) { layout(); drawSource(); } return; }
+    const turned = (window.innerWidth > window.innerHeight) !== (viewW > viewH);
+    if (turned) {                          // stretching would distort: carry over only the damage itself
+      const now = new Uint32Array(pixels.data.buffer), was = new Uint32Array(original.buffer);
+      for (let i = 0; i < now.length; i++) if (now[i] === was[i]) now[i] = 0;
+      const damage = document.createElement("canvas"), dw = W, dh = H;
+      damage.width = pw; damage.height = ph;
+      damage.getContext("2d").putImageData(pixels, 0, 0);
+      layout(); loadDesktop();
+      deskCtx.drawImage(damage, (W - dw) / 2 * scale, (H - dh) / 2 * scale, dw * scale, dh * scale);
+      pixels = deskCtx.getImageData(0, 0, pw, ph);
+      const dx = (W - dw) / 2 / CELL, dy = (H - dh) / 2 / CELL;
+      for (const b of bullets) { b.x += dx; b.ox += dx; b.tx += dx; b.y += dy; b.oy += dy; b.ty += dy; }
+      // Termites that are now off the screen walk back onto it.
+      for (const b of bullets) if (b.type === TERMITE) moveTo(b, clamp(b.tx, 0, mapW() - 1), clamp(b.ty, 0, mapH() - 1));
+      if (state === "tool") { mouse.x = mapW() / 2; mouse.y = mapH() / 2; }
+      mouse.down = false; finger = null;
+      return;
+    }
     flushDesktop();
     const before = document.createElement("canvas");
     before.width = pw; before.height = ph;
@@ -157,6 +195,7 @@
     if (!AC) return;
     audio = new AC();
     for (const id in soundData) {
+      if (buffers[id]) continue;             // decoded before the sound was last closed
       const bytes = Uint8Array.from(atob(soundData[id]), c => c.charCodeAt(0));
       audio.decodeAudioData(bytes.buffer, b => { buffers[id] = b; }, () => {});
     }
@@ -183,6 +222,14 @@
   function stop(id) { const n = playing[id]; if (n) { delete playing[id]; n.stop(); } }
   function stopAll() { for (const id in playing) stop(id); }
 
+  // Phones keep a page's sound going after switching to another app, so it is closed then. An iPhone's
+  // sound can stay silent after that, and may only be started when a finger lifts: make a new one there.
+  function onVisibility() {
+    if (!document.hidden) { if (!iOS && state !== "start") startAudio(); return; }
+    if (!audio) return;
+    stopAll(); audio.close(); audio = null;
+  }
+
   // ------------------------------------------------------------------ input
   const mouse = { x: 0, y: 0, down: false, pressed: false, left: false, right: false };
   // `left`/`right` are click events, used up when read. `pressed` keeps a click that is shorter
@@ -193,7 +240,36 @@
   const freshPress = () => take("left") || !wasHeld;
   const pan = () => (mouse.x / mapW() - .5) * 1.4;
 
-  function moveMouse(e) { mouse.x = e.clientX / CELL; mouse.y = (H - e.clientY) / CELL; }
+  function moveMouse(e) { mouse.x = e.clientX / zoom / CELL; mouse.y = (H - e.clientY / zoom) / CELL; }
+
+  // Fingers. The newest one holds the tool. The Menu and Quit buttons stand in for right click and Esc.
+  let touching = handheld, finger = null;
+
+  function showButtons() {
+    $("menu").hidden = !touching || state !== "tool";
+    $("quit").hidden = !touching || state !== "menu";
+  }
+
+  function onTouchStart(e) {
+    if (e.cancelable) e.preventDefault();  // no mouse events, scrolling, zooming or long-press menu
+    if (state === "start") return;
+    if (!touching) { touching = true; showButtons(); }
+    for (const t of e.changedTouches) {
+      if (mouse.pressed) step();           // act on the last tap before moving on
+      finger = t.identifier; wasHeld = false;
+      moveMouse(t);
+      mouse.down = mouse.pressed = mouse.left = true;
+    }
+  }
+  function onTouchMove(e) {
+    if (e.cancelable) e.preventDefault();
+    for (const t of e.changedTouches) if (t.identifier === finger) moveMouse(t);
+  }
+  function onTouchEnd(e) {
+    if (e.cancelable) e.preventDefault();
+    if (state !== "start" && (!audio || audio.state !== "running")) startAudio();
+    for (const t of e.changedTouches) if (t.identifier === finger) { finger = null; mouse.down = false; }
+  }
 
   // ------------------------------------------------------------------ moving sprites
   // ox/oy: position one step ago, for smooth drawing. tx/ty: where the sprite is walking to.
@@ -456,6 +532,7 @@
     Object.assign(tool, { sp: TOOLS[n].sprite, vis: true, phase: 0, wait: 0, dir: 0 });
     take("left"); take("right");
     fx.style.cursor = "none";
+    showButtons();
     stopAll();
   }
 
@@ -465,6 +542,8 @@
     stopAll();
     for (const b of bullets) if (b.type !== TERMITE) b.vis = false;
     fx.style.cursor = "default";
+    if (touching) mouse.x = mouse.y = -99;       // no finger on the menu yet, so nothing to highlight
+    showButtons();
   }
 
   // Menu cell under the mouse, or null.
@@ -480,7 +559,7 @@
     }
     const click = take("left"), cell = menuCell();
     if (click && cell) chosen = cell.col + (2 - cell.row) * 3;
-    else if (take("right")) chosen = current;
+    else if (take("right") || (click && touching)) chosen = current;      // a tap beside the menu closes it
   }
 
   function quit() {
@@ -490,8 +569,9 @@
     for (const b of bullets) b.vis = false;
     if (document.fullscreenElement) document.exitFullscreen();
     fx.style.cursor = "default";
-    $("start").hidden = false; $("choices").hidden = false; $("note").textContent = "";
-    $("start").style.background = "";
+    showButtons();
+    $("start").hidden = false; $("choices").hidden = false; $("note").textContent = handheld ? TOUCH_HELP : "";
+    $("start").style.background = $("start").style.cursor = "";
   }
 
   function step() {
@@ -548,6 +628,9 @@
   }
 
   // ------------------------------------------------------------------ start screen
+  const TOUCH_HELP = "Tap or hold to use a tool. The Menu button has all nine.";
+  const canCapture = !handheld && navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia;
+
   function sampleDesktop() {
     const c = document.createElement("canvas"); c.width = pw; c.height = ph;
     const g = c.getContext("2d"); g.scale(scale, scale);
@@ -568,7 +651,8 @@
       text(title, x + 76, y + 19, "600 13px", "#333");
       g.restore();
     };
-    win(W * .07, H * .12, W * .46, H * .56, "Inbox (4,812 unread)", (x, y, w, h) => {
+    const tall = H > W;                    // a phone held upright: windows above each other
+    win(...(tall ? [W * .05, H * .09, W * .8, H * .44] : [W * .07, H * .12, W * .46, H * .56]), "Inbox (4,812 unread)", (x, y, w, h) => {
       const subjects = ["Re: Re: Re: Fwd: quick question", "Meeting moved to 7:30 AM", "Your password expires today", "Per my last email",
         "Action required: timesheet", "Can you hop on a call?", "FINAL_v7_really_final.docx", "Printer on 3rd floor is down again", "Reminder: reminder about the reminder"];
       for (let i = 0; i * 40 < h; i++) {
@@ -577,7 +661,7 @@
         text(subjects[i % subjects.length], x + 34, y + i * 40 + 25, "14px", "#222");
       }
     });
-    win(W * .46, H * .3, W * .44, H * .52, "Quarterly numbers", (x, y, w, h) => {
+    win(...(tall ? [W * .15, H * .47, W * .8, H * .4] : [W * .46, H * .3, W * .44, H * .52]), "Quarterly numbers", (x, y, w, h) => {
       g.fillStyle = "#d5d9de";
       for (let i = 1; i < 6; i++) g.fillRect(x + 20, y + h * i / 6, w - 40, 1);
       [.82, .74, .69, .6, .48, .41, .3, .18].forEach((v, i, all) => {
@@ -592,15 +676,12 @@
   function offerStart(message) {
     ready = true;
     $("choices").hidden = true;
+    $("start").style.cursor = "pointer";
     $("note").textContent = message;
-    if (source) { layout(); deskCtx.drawImage(source, 0, 0, pw, ph); $("start").style.background = "none"; }
+    if (source) { layout(); drawSource(); $("start").style.background = "none"; }
   }
 
   async function captureScreen() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-      $("note").textContent = "This browser can't capture the screen. Use the sample desktop, or drop a screenshot onto this page.";
-      return;
-    }
     let stream;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({ audio: false,
@@ -617,17 +698,22 @@
     c.width = video.videoWidth; c.height = video.videoHeight;
     c.getContext("2d").drawImage(video, 0, 0);
     stream.getTracks().forEach(t => t.stop());
-    source = c; sourceIsSample = false;
+    source = c; sourceIsSample = sourceCrop = false;
     offerStart("Got it. Press any key or click to start.");
   }
 
   async function useImageFile(file) {
     if (state !== "start" || !file || !file.type.startsWith("image/")) return;
-    source = await createImageBitmap(file); sourceIsSample = false;
-    offerStart("Screenshot loaded. Press any key or click to start.");
+    let picture;
+    try { picture = await createImageBitmap(file); }
+    catch (e) { $("note").textContent = "This picture couldn't be opened. Try another one."; return; }
+    if (state !== "start") return;
+    source = picture; sourceIsSample = false; sourceCrop = handheld;
+    offerStart(handheld ? "Picture loaded. Tap to start." : "Screenshot loaded. Press any key or click to start.");
   }
 
   async function goFullScreen() {
+    if (iOS) return;
     await document.documentElement.requestFullscreen();
     if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(["Escape"]).catch(() => {});   // Esc opens the menu
     await sleep(300);
@@ -640,6 +726,7 @@
     // If full screen is refused or never answers, play inside the window; relayout() handles a late change.
     if (!native) await Promise.race([goFullScreen().catch(() => {}), sleep(1200)]);
     layout(); loadDesktop();
+    if (touching) { mouse.x = mapW() / 2; mouse.y = mapH() / 2; }
     $("start").hidden = true;
     for (const b of bullets) b.vis = false;
     mouse.down = mouse.pressed = false;
@@ -675,8 +762,22 @@
     addEventListener("mouseup", e => { if (e.button === 0) mouse.down = false; });
     addEventListener("blur", () => { mouse.down = false; });
     addEventListener("contextmenu", e => { e.preventDefault(); if (state !== "start") mouse.right = true; });
-    addEventListener("click", () => { if (state === "start") launch(); });
+    fx.addEventListener("touchstart", onTouchStart, { passive: false });
+    fx.addEventListener("touchmove", onTouchMove, { passive: false });
+    fx.addEventListener("touchend", onTouchEnd, { passive: false });
+    fx.addEventListener("touchcancel", onTouchEnd, { passive: false });
+    for (const id of ["menu", "quit"]) {   // pressing these must not also use the tool below them
+      for (const type of ["mousedown", "mousemove", "contextmenu"]) $(id).addEventListener(type, e => { e.stopPropagation(); if (type === "contextmenu") e.preventDefault(); });
+    }
+    $("menu").addEventListener("click", e => { e.stopPropagation(); if (state === "tool") openMenu(); });
+    $("quit").addEventListener("click", e => { e.stopPropagation(); if (state === "menu") quit(); });
+    if (handheld) document.addEventListener("visibilitychange", onVisibility);
+    // On the element itself: iPhones send no click to the window for a tap on something plain.
+    $("start").addEventListener("click", () => { if (state === "start") launch(); });
     $("capture").addEventListener("click", e => { e.stopPropagation(); captureScreen(); });
+    $("picture").addEventListener("click", e => { e.stopPropagation(); $("file").value = ""; $("file").click(); });
+    $("file").addEventListener("click", e => e.stopPropagation());
+    $("file").addEventListener("change", () => useImageFile($("file").files[0]));
     $("sample").addEventListener("click", e => { e.stopPropagation(); source = null; ready = true; launch(); });
     // Without keyboard lock, Esc leaves full screen and sends no key: treat that as Esc.
     document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && state === "tool") openMenu(); });
@@ -730,6 +831,8 @@
     const [x, y, w, h] = art.rects[art.backgrounds[BG.intro]];
     $("intro").getContext("2d").drawImage(sheet, x, y, w, h, 0, 0, w, h);
     bindEvents();
+    $("capture").hidden = !canCapture; $("picture").hidden = !!canCapture;
+    if (handheld) $("note").textContent = TOUCH_HELP;
     if (native) {
       try { source = await loadImage("desktop.png"); offerStart(""); }
       catch (e) {
