@@ -11,6 +11,9 @@ game rules here are taken from that program.
 
 ## Play it
 
+Play in the browser or download the apps at **https://jalapenotim.github.io/stress-relief/**. All downloads are also on the
+[Releases page](https://github.com/jalapenotim/stress-relief/releases/latest).
+
 **In a browser, nothing to install.** Copy `StressRelief.html` or
 `StressReliefChristmas.html` to the Mac and open it in Chrome.
 *Smash my screen* asks to share your screen, takes one picture and stops sharing. If the browser
@@ -18,8 +21,8 @@ can't do that, drop or paste a screenshot onto the page (Cmd-Shift-3 makes one).
 
 **On a phone or tablet.** The same two HTML files work with touch, upright or on their side. A phone's browser can't
 capture the screen, so take a screenshot first and choose it with *Smash a screenshot or photo*, or use the sample desktop.
-Android can open a copied file in Chrome. An iPhone or iPad only previews a copied file without running it, so put the
-files on a website (GitHub Pages will do) and open them in Safari from there.
+Android can open a copied file in Chrome. An iPhone or iPad only previews a copied file without running it, so open the
+website above in Safari instead.
 
 **As a Mac app.** The app takes the picture itself and covers the whole screen. It has to be built
 on a Mac once:
@@ -58,6 +61,7 @@ which is safe to delete.
 ## Files
 
 - `StressRelief.html`, `StressReliefChristmas.html`: the finished games, one file each. Made by `tools/build.py`; don't edit them.
+- `index.html`, `site/`: the front page of the website, which GitHub Pages serves from `main`.
 - `src/`: the game's source.
 - `assets/`: art and sounds extracted from the EXEs. Both games use the same sounds.
 - `tools/build.py`: rebuilds the HTML. Give it the path of either EXE to extract its assets again.
