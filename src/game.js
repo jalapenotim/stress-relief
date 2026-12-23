@@ -195,6 +195,7 @@
     if (!AC) return;
     audio = new AC();
     for (const id in soundData) {
+      if (buffers[id]) continue;             // decoded before the sound was last closed
       const bytes = Uint8Array.from(atob(soundData[id]), c => c.charCodeAt(0));
       audio.decodeAudioData(bytes.buffer, b => { buffers[id] = b; }, () => {});
     }
@@ -221,6 +222,14 @@
   function stop(id) { const n = playing[id]; if (n) { delete playing[id]; n.stop(); } }
   function stopAll() { for (const id in playing) stop(id); }
 
+  // Phones keep a page's sound going after switching to another app, so it is closed then. An iPhone's
+  // sound can stay silent after that, and may only be started when a finger lifts: make a new one there.
+  function onVisibility() {
+    if (!document.hidden) { if (!iOS && state !== "start") startAudio(); return; }
+    if (!audio) return;
+    stopAll(); audio.close(); audio = null;
+  }
+
   // ------------------------------------------------------------------ input
   const mouse = { x: 0, y: 0, down: false, pressed: false, left: false, right: false };
   // `left`/`right` are click events, used up when read. `pressed` keeps a click that is shorter
@@ -244,7 +253,6 @@
   function onTouchStart(e) {
     if (e.cancelable) e.preventDefault();  // no mouse events, scrolling, zooming or long-press menu
     if (state === "start") return;
-    if (audio && audio.state !== "running") audio.resume();
     if (!touching) { touching = true; showButtons(); }
     for (const t of e.changedTouches) {
       if (mouse.pressed) step();           // act on the last tap before moving on
@@ -259,6 +267,7 @@
   }
   function onTouchEnd(e) {
     if (e.cancelable) e.preventDefault();
+    if (state !== "start" && (!audio || audio.state !== "running")) startAudio();
     for (const t of e.changedTouches) if (t.identifier === finger) { finger = null; mouse.down = false; }
   }
 
@@ -562,7 +571,7 @@
     fx.style.cursor = "default";
     showButtons();
     $("start").hidden = false; $("choices").hidden = false; $("note").textContent = handheld ? TOUCH_HELP : "";
-    $("start").style.background = "";
+    $("start").style.background = $("start").style.cursor = "";
   }
 
   function step() {
@@ -667,6 +676,7 @@
   function offerStart(message) {
     ready = true;
     $("choices").hidden = true;
+    $("start").style.cursor = "pointer";
     $("note").textContent = message;
     if (source) { layout(); drawSource(); $("start").style.background = "none"; }
   }
@@ -761,11 +771,9 @@
     }
     $("menu").addEventListener("click", e => { e.stopPropagation(); if (state === "tool") openMenu(); });
     $("quit").addEventListener("click", e => { e.stopPropagation(); if (state === "menu") quit(); });
-    // Phones keep a page's sound going after switching to another app.
-    if (handheld) document.addEventListener("visibilitychange", () => {
-      if (audio) { if (document.hidden) audio.suspend(); else audio.resume(); }
-    });
-    addEventListener("click", () => { if (state === "start") launch(); });
+    if (handheld) document.addEventListener("visibilitychange", onVisibility);
+    // On the element itself: iPhones send no click to the window for a tap on something plain.
+    $("start").addEventListener("click", () => { if (state === "start") launch(); });
     $("capture").addEventListener("click", e => { e.stopPropagation(); captureScreen(); });
     $("picture").addEventListener("click", e => { e.stopPropagation(); $("file").value = ""; $("file").click(); });
     $("file").addEventListener("click", e => e.stopPropagation());
